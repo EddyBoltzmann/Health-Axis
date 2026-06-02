@@ -1,13 +1,13 @@
 "use client";
 
 import { ChevronDown, PanelLeftClose } from "lucide-react";
-import { navByRole } from "@/lib/mock-data";
+import { navByRole } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/store/use-app-store";
 import { Button } from "@/components/ui/button";
 
 export function Sidebar() {
-  const { role, sidebarCollapsed, mobileSidebarOpen, setMobileSidebarOpen } = useAppStore();
+  const { role, activeSection, sidebarCollapsed, mobileSidebarOpen, setMobileSidebarOpen, setActiveSection } = useAppStore();
   const nav = navByRole[role];
 
   return (
@@ -41,10 +41,12 @@ export function Sidebar() {
         <nav className="flex-1 space-y-1 overflow-y-auto p-3">
           {nav.map((item, index) => {
             const Icon = item.icon;
-            const active = index === 0;
+            const active = activeSection === item.label || item.children?.includes(activeSection);
             return (
               <div key={item.label}>
                 <button
+                  type="button"
+                  onClick={() => setActiveSection(item.label)}
                   className={cn(
                     "flex h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-sm transition",
                     active
@@ -59,7 +61,15 @@ export function Sidebar() {
                 {!sidebarCollapsed && item.children && (
                   <div className="ml-9 mt-1 space-y-1 border-l border-zinc-200 pl-3 dark:border-zinc-800">
                     {item.children.map((child) => (
-                      <button key={child} className="block h-8 truncate text-xs text-zinc-500 hover:text-zinc-950 dark:hover:text-zinc-50">
+                      <button
+                        key={child}
+                        type="button"
+                        onClick={() => setActiveSection(child)}
+                        className={cn(
+                          "block h-8 truncate text-xs hover:text-zinc-950 dark:hover:text-zinc-50",
+                          activeSection === child ? "font-medium text-zinc-950 dark:text-zinc-50" : "text-zinc-500",
+                        )}
+                      >
                         {child}
                       </button>
                     ))}

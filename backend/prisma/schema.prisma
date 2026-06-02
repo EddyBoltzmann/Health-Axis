@@ -222,10 +222,12 @@ model Session {
   refreshHash    String
   userAgent      String?
   ipAddress      String?
+  lastActivityAt DateTime @default(now())
   expiresAt      DateTime
   revokedAt      DateTime?
   createdAt      DateTime @default(now())
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, expiresAt])
+  @@index([lastActivityAt])
 }

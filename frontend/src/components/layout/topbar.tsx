@@ -2,7 +2,7 @@
 
 import { Bell, Command, Menu, Moon, Search, Sun, UserCircle } from "lucide-react";
 import { useTheme } from "next-themes";
-import { navByRole } from "@/lib/mock-data";
+import { navByRole } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/store/use-app-store";
 import type { Role } from "@/types";
@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 const roles: Role[] = ["patient", "provider", "admin"];
 
 export function Topbar() {
-  const { role, setRole, toggleSidebar, setMobileSidebarOpen } = useAppStore();
+  const { role, user, activeSection, setRole, toggleSidebar, setMobileSidebarOpen } = useAppStore();
   const { theme, setTheme } = useTheme();
 
   return (
@@ -28,7 +28,7 @@ export function Topbar() {
         Home <span className="mx-2 text-zinc-300">/</span>
         <span className="font-medium capitalize text-zinc-950 dark:text-zinc-50">{role}</span>
         <span className="mx-2 text-zinc-300">/</span>
-        {navByRole[role][0].label}
+        {activeSection}
       </div>
 
       <div className="relative ml-auto hidden w-full max-w-md md:block">
@@ -61,7 +61,7 @@ export function Topbar() {
       </Button>
       <Button variant="secondary" className="hidden sm:inline-flex">
         <UserCircle className="h-4 w-4" />
-        Maya Chen
+        {user?.profile?.displayName ?? user?.email ?? "Not signed in"}
       </Button>
     </header>
   );

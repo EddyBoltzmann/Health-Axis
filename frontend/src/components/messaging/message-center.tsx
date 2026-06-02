@@ -1,26 +1,76 @@
 "use client";
 
+import { useEffect, useMemo, useState } from "react";
 import { ImagePlus, Mic, Paperclip, Search, Send } from "lucide-react";
-import { messages } from "@/lib/mock-data";
+import { api, type Conversation, type Message } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { useAppStore } from "@/store/use-app-store";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 
-const conversations = [
-  { name: "Care Team", status: "online", unread: 2 },
-  { name: "Dr. Sofia Patel", status: "typing", unread: 0 },
-  { name: "Support Admin", status: "offline", unread: 1 },
-];
-
 export function MessageCenter() {
+  const { user, accessToken } = useAppStore();
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [body, setBody] = useState("");
+  const [filter, setFilter] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user) {
+      setConversations([]);
+      setSelectedId(null);
+      setMessages([]);
+      return;
+    }
+    api
+      .conversations(accessToken)
+      .then((items) => {
+        setConversations(items);
+        setSelectedId(items[0]?.id ?? null);
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : "Could not load conversations"));
+  }, [accessToken, user]);
+
+  useEffect(() => {
+    if (!selectedId) {
+      setMessages([]);
+      return;
+    }
+    api
+      .messages(selectedId, accessToken)
+      .then(setMessages)
+      .catch((err) => setError(err instanceof Error ? err.message : "Could not load messages"));
+  }, [accessToken, selectedId]);
+
+  const visibleConversations = useMemo(
+    () =>
+      conversations.filter((conversation) =>
+        (conversation.title ?? conversation.id).toLowerCase().includes(filter.toLowerCase()),
+      ),
+    [conversations, filter],
+  );
+
+  async function send() {
+    if (!selectedId || !body.trim()) return;
+    try {
+      const message = await api.sendMessage(selectedId, body, accessToken);
+      setMessages((current) => [...current, message]);
+      setBody("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send message");
+    }
+  }
+
   return (
     <Card className="overflow-hidden">
       <CardHeader className="flex-row items-center justify-between">
         <div>
           <CardTitle>Realtime messaging</CardTitle>
-          <p className="mt-1 text-xs text-zinc-500">Presence, typing indicators, receipts, attachments, and voice notes.</p>
+          <p className="mt-1 text-xs text-zinc-500">Conversations and messages are loaded from the backend.</p>
         </div>
         <Badge>Socket.IO ready</Badge>
       </CardHeader>
@@ -28,47 +78,55 @@ export function MessageCenter() {
         <aside className="border-b border-zinc-100 p-4 dark:border-zinc-900 md:border-b-0 md:border-r">
           <div className="relative mb-4">
             <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-zinc-400" />
-            <Input className="pl-9" placeholder="Search conversations" />
+            <Input className="pl-9" value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Search conversations" />
           </div>
           <div className="space-y-2">
-            {conversations.map((conversation) => (
-              <button key={conversation.name} className="flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-zinc-50 dark:hover:bg-zinc-900">
-                <span className="relative flex h-9 w-9 items-center justify-center rounded-lg bg-zinc-100 text-xs font-semibold dark:bg-zinc-900">
-                  {conversation.name.slice(0, 2)}
-                  <span className={cn("absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-zinc-950", conversation.status === "online" ? "bg-emerald-500" : conversation.status === "typing" ? "bg-amber-500" : "bg-zinc-300")} />
+            {!user && <p className="text-sm text-zinc-500">Login to load conversations.</p>}
+            {user && visibleConversations.length === 0 && <p className="text-sm text-zinc-500">No conversations in the database yet.</p>}
+            {visibleConversations.map((conversation) => (
+              <button
+                key={conversation.id}
+                onClick={() => setSelectedId(conversation.id)}
+                className={cn("flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-zinc-50 dark:hover:bg-zinc-900", selectedId === conversation.id && "bg-zinc-100 dark:bg-zinc-900")}
+              >
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-zinc-100 text-xs font-semibold dark:bg-zinc-900">
+                  {(conversation.title ?? "CT").slice(0, 2).toUpperCase()}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{conversation.name}</span>
-                  <span className="block text-xs capitalize text-zinc-500">{conversation.status}</span>
+                  <span className="block truncate text-sm font-medium">{conversation.title ?? conversation.id}</span>
+                  <span className="block text-xs text-zinc-500">{conversation.messages?.[0]?.body ?? "No messages"}</span>
                 </span>
-                {conversation.unread > 0 && <Badge>{conversation.unread}</Badge>}
               </button>
             ))}
           </div>
         </aside>
         <section className="flex min-h-[420px] flex-col">
           <div className="flex flex-1 flex-col gap-3 p-4">
-            {messages.map((message) => (
-              <div key={`${message.from}-${message.time}`} className={cn("max-w-[85%] rounded-lg px-3 py-2 text-sm", message.mine ? "ml-auto bg-zinc-950 text-white dark:bg-white dark:text-zinc-950" : "bg-zinc-100 text-zinc-800 dark:bg-zinc-900 dark:text-zinc-100")}>
-                <p>{message.text}</p>
-                <p className={cn("mt-1 text-[11px]", message.mine ? "text-zinc-300 dark:text-zinc-600" : "text-zinc-500")}>{message.time} · read</p>
-              </div>
-            ))}
-            <p className="text-xs text-zinc-500">Dr. Sofia Patel is typing...</p>
+            {error && <p className="text-sm text-amber-700 dark:text-amber-200">{error}</p>}
+            {selectedId && messages.length === 0 && <p className="text-sm text-zinc-500">No messages stored for this conversation.</p>}
+            {messages.map((message) => {
+              const mine = message.senderId === user?.id;
+              return (
+                <div key={message.id} className={cn("max-w-[85%] rounded-lg px-3 py-2 text-sm", mine ? "ml-auto bg-zinc-950 text-white dark:bg-white dark:text-zinc-950" : "bg-zinc-100 text-zinc-800 dark:bg-zinc-900 dark:text-zinc-100")}>
+                  <p>{message.body}</p>
+                  <p className={cn("mt-1 text-[11px]", mine ? "text-zinc-300 dark:text-zinc-600" : "text-zinc-500")}>{new Date(message.createdAt).toLocaleString()}</p>
+                </div>
+              );
+            })}
           </div>
           <div className="border-t border-zinc-100 p-3 dark:border-zinc-900">
             <div className="flex items-center gap-2">
-              <Button variant="ghost" size="icon" aria-label="Attach file">
+              <Button variant="ghost" size="icon" aria-label="Attach file" disabled={!selectedId}>
                 <Paperclip className="h-4 w-4" />
               </Button>
-              <Button variant="ghost" size="icon" aria-label="Attach image">
+              <Button variant="ghost" size="icon" aria-label="Attach image" disabled={!selectedId}>
                 <ImagePlus className="h-4 w-4" />
               </Button>
-              <Button variant="ghost" size="icon" aria-label="Record voice note">
+              <Button variant="ghost" size="icon" aria-label="Record voice note" disabled={!selectedId}>
                 <Mic className="h-4 w-4" />
               </Button>
-              <Input placeholder="Write a secure message..." />
-              <Button variant="primary" size="icon" aria-label="Send message">
+              <Input value={body} onChange={(event) => setBody(event.target.value)} placeholder={selectedId ? "Write a secure message..." : "Select a conversation"} disabled={!selectedId} />
+              <Button variant="primary" size="icon" aria-label="Send message" onClick={send} disabled={!selectedId}>
                 <Send className="h-4 w-4" />
               </Button>
             </div>
